@@ -17,6 +17,7 @@ import {
   Typography,
 } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
+import { isRecordActive } from "../hooks/useLibraryManagementPage";
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -79,11 +80,28 @@ const LibraryManagementPage = ({
   closeModal,
   handleSubmit,
   handleDelete,
+  handleStatusChange,
+  statusUpdatingId,
 }: any) => {
   const isCategoryPage = type === "category";
   const isSubCategoryPage = type === "sub-category";
   const isVideoPage = type === "videos";
   const isAlertPage = type === "alerts";
+
+  const statusColumn = {
+    title: "Status",
+    dataIndex: "status",
+    key: "status",
+    render: (_: unknown, record: any) => (
+      <Switch
+        checked={isRecordActive(record)}
+        checkedChildren="Active"
+        unCheckedChildren="InActive"
+        loading={statusUpdatingId === record._id}
+        onChange={(checked) => handleStatusChange(record, checked)}
+      />
+    ),
+  };
 
   const columns = useMemo(() => {
     if (isCategoryPage) {
@@ -105,6 +123,7 @@ const LibraryManagementPage = ({
           key: "description",
           render: (value: string) => value || "-",
         },
+        statusColumn,
         {
           title: "Created",
           dataIndex: "createdAt",
@@ -175,6 +194,7 @@ const LibraryManagementPage = ({
           key: "description",
           render: (value: string) => value || "-",
         },
+        statusColumn,
         {
           title: "Created",
           dataIndex: "createdAt",
@@ -300,12 +320,23 @@ const LibraryManagementPage = ({
         },
       },
       {
+        title: "Link Type",
+        dataIndex: "linkType",
+        key: "linkType",
+        render: (value: string) => (
+          <Tag color={value === "mpd" ? "purple" : "cyan"}>
+            {(value || "m3u8").toUpperCase()}
+          </Tag>
+        ),
+      },
+      {
         title: "Highlight",
         dataIndex: "highlights",
         key: "highlights",
         render: (value: boolean) =>
           value ? <Tag color="green">Yes</Tag> : <Tag>No</Tag>,
       },
+      statusColumn,
       {
         title: "Created",
         dataIndex: "createdAt",
@@ -333,11 +364,13 @@ const LibraryManagementPage = ({
     ];
   }, [
     handleDelete,
+    handleStatusChange,
     isAlertPage,
     isCategoryPage,
     isDeletePending,
     isSubCategoryPage,
     openEditModal,
+    statusUpdatingId,
   ]);
 
   const modalTitle = editingRecord
@@ -409,7 +442,7 @@ const LibraryManagementPage = ({
           form={form}
           layout="vertical"
           onFinish={handleSubmit}
-          initialValues={{ highlights: false, status: false }}
+          initialValues={{ highlights: false, status: true }}
         >
           {isCategoryPage && (
             <>
@@ -429,6 +462,9 @@ const LibraryManagementPage = ({
               </Form.Item>
               <Form.Item label="Description" name="description">
                 <TextArea rows={4} placeholder="Short description" />
+              </Form.Item>
+              <Form.Item label="Active Status" name="status" valuePropName="checked">
+                <Switch />
               </Form.Item>
             </>
           )}
@@ -465,6 +501,9 @@ const LibraryManagementPage = ({
               </Form.Item>
               <Form.Item label="Description" name="description">
                 <TextArea rows={4} placeholder="Short description" />
+              </Form.Item>
+              <Form.Item label="Active Status" name="status" valuePropName="checked">
+                <Switch />
               </Form.Item>
             </>
           )}
@@ -510,6 +549,56 @@ const LibraryManagementPage = ({
                   placeholder={"https://example.com/video-1\nhttps://example.com/video-2"}
                 />
               </Form.Item>
+              <Form.Item
+                label="Link Type"
+                name="linkType"
+                rules={[{ required: true, message: "Please select link type" }]}
+              >
+                <Select
+                  placeholder="Select link type"
+                  options={[
+                    { label: "M3U8", value: "m3u8" },
+                    { label: "MPD", value: "mpd" },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item
+                noStyle
+                shouldUpdate={(prev, curr) => prev.linkType !== curr.linkType}
+              >
+                {({ getFieldValue }) =>
+                  getFieldValue("linkType") === "mpd" ? (
+                    <>
+                      <Form.Item
+                        label="Clear Key 1"
+                        name="clearKey1"
+                        rules={[
+                          {
+                            required: true,
+                            whitespace: true,
+                            message: "Please enter clear key 1",
+                          },
+                        ]}
+                      >
+                        <Input placeholder="Enter clear key 1" />
+                      </Form.Item>
+                      <Form.Item
+                        label="Clear Key 2"
+                        name="clearKey2"
+                        rules={[
+                          {
+                            required: true,
+                            whitespace: true,
+                            message: "Please enter clear key 2",
+                          },
+                        ]}
+                      >
+                        <Input placeholder="Enter clear key 2" />
+                      </Form.Item>
+                    </>
+                  ) : null
+                }
+              </Form.Item>
               <Form.Item label="Description" name="description">
                 <TextArea rows={4} placeholder="Short description" />
               </Form.Item>
@@ -518,6 +607,9 @@ const LibraryManagementPage = ({
                 name="highlights"
                 valuePropName="checked"
               >
+                <Switch />
+              </Form.Item>
+              <Form.Item label="Active Status" name="status" valuePropName="checked">
                 <Switch />
               </Form.Item>
             </>

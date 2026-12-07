@@ -73,13 +73,25 @@ const getIds = (value: any) => {
   return id ? [id] : [];
 };
 
-const normalizeVideoPayload = (values: any) => ({
-  ...values,
-  url: (values.url || "")
-    .split(/\r?\n|,/)
-    .map((item: string) => item.trim())
-    .filter(Boolean),
-});
+const normalizeVideoPayload = (values: any) => {
+  const isMpd = values.linkType === "mpd";
+
+  return {
+    ...values,
+    url: (values.url || "")
+      .split(/\r?\n|,/)
+      .map((item: string) => item.trim())
+      .filter(Boolean),
+    // Clear keys are only used for MPD links.
+    clearKey1: isMpd ? values.clearKey1?.trim() : null,
+    clearKey2: isMpd ? values.clearKey2?.trim() : null,
+  };
+};
+
+// Category, sub category and video store status as "Active" / "InActive";
+// records saved before the field existed have none and count as Active.
+export const isRecordActive = (record: any) => record?.status !== "InActive";
+const toStatus = (active: boolean) => (active ? "Active" : "InActive");
 
 const useLibraryManagementPage = (
   type: "category" | "sub-category" | "videos" | "alerts",
@@ -94,6 +106,7 @@ const useLibraryManagementPage = (
   const isVideoPage = type === "videos";
   const isAlertPage = type === "alerts";
   const pageCopy = PAGE_COPY[type];
+  const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
 
   const categoryQuery = useQuery({
     queryKey: ["categories", "options"],
@@ -164,7 +177,8 @@ const useLibraryManagementPage = (
     setEditingRecord(null);
     form.resetFields();
     form.setFieldValue("highlights", false);
-    form.setFieldValue("status", false);
+    form.setFieldValue("status", true);
+    if (isVideoPage) form.setFieldValue("linkType", "m3u8");
     setIsModalOpen(true);
   };
 
@@ -177,6 +191,7 @@ const useLibraryManagementPage = (
         name: record.name,
         img: record.img,
         description: record.description,
+        status: isRecordActive(record),
       });
     } else if (isSubCategoryPage) {
       form.setFieldsValue({
@@ -184,6 +199,7 @@ const useLibraryManagementPage = (
         name: record.name,
         img: record.img,
         description: record.description,
+        status: isRecordActive(record),
       });
     } else if (isAlertPage) {
       form.setFieldsValue({
@@ -198,8 +214,12 @@ const useLibraryManagementPage = (
         subCategory: getIds(record.subCategory),
         img: record.img,
         url: (record.url || []).join("\n"),
+        linkType: record.linkType || "m3u8",
+        clearKey1: record.clearKey1 || undefined,
+        clearKey2: record.clearKey2 || undefined,
         description: record.description,
         highlights: Boolean(record.highlights),
+        status: isRecordActive(record),
       });
     }
 
@@ -208,7 +228,11 @@ const useLibraryManagementPage = (
 
   const saveMutation = useMutation({
     mutationFn: async (values: any) => {
-      const payload = isVideoPage ? normalizeVideoPayload(values) : values;
+      let payload = isVideoPage ? normalizeVideoPayload(values) : values;
+      // Alerts keep a boolean status; the other modules use Active / InActive.
+      if (!isAlertPage) {
+        payload = { ...payload, status: toStatus(values.status !== false) };
+      }
 
       if (editingRecord?._id) {
         if (isCategoryPage) return updateCategory(editingRecord._id, payload);
@@ -259,6 +283,25 @@ const useLibraryManagementPage = (
     },
   });
 
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
+      const payload = { status: toStatus(active) };
+      if (isCategoryPage) return updateCategory(id, payload);
+      if (isSubCategoryPage) return updateSubCategory(id, payload);
+      return updateVideo(id, payload);
+    },
+    onMutate: ({ id }) => setStatusUpdatingId(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [type, "list"] });
+    },
+    onSettled: () => setStatusUpdatingId(null),
+  });
+
+  const handleStatusChange = (record: any, active: boolean) => {
+    if (!record?._id || isAlertPage) return;
+    statusMutation.mutate({ id: record._id, active });
+  };
+
   const handleSubmit = (values: any) => {
     if (!isVideoPage) {
       saveMutation.mutate(values);
@@ -304,6 +347,8 @@ const useLibraryManagementPage = (
     closeModal,
     handleSubmit,
     handleDelete,
+    handleStatusChange,
+    statusUpdatingId,
   };
 };
 
