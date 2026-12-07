@@ -90,7 +90,13 @@ const normalizeVideoPayload = (values: any) => {
 
 // Category, sub category and video store status as "Active" / "InActive";
 // records saved before the field existed have none and count as Active.
-export const isRecordActive = (record: any) => record?.status !== "InActive";
+export const isRecordActive = (record: any) => {
+  const status = record?.status;
+  if (status === undefined || status === null || status === "") return true;
+  if (typeof status === "boolean") return status;
+  const key = String(status).trim().toLowerCase().replace(/[\s_-]/g, "");
+  return !["inactive", "false", "0", "disabled", "off"].includes(key);
+};
 const toStatus = (active: boolean) => (active ? "Active" : "InActive");
 
 const useLibraryManagementPage = (
@@ -290,11 +296,40 @@ const useLibraryManagementPage = (
       if (isSubCategoryPage) return updateSubCategory(id, payload);
       return updateVideo(id, payload);
     },
-    onMutate: ({ id }) => setStatusUpdatingId(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: [type, "list"] });
+    // Flip the switch immediately and roll back if the request fails, so the
+    // table never shows the old value while the PATCH is in flight.
+    onMutate: async ({ id, active }) => {
+      setStatusUpdatingId(id);
+      await queryClient.cancelQueries({ queryKey: [type, "list"] });
+      const previous = queryClient.getQueryData([type, "list"]);
+      queryClient.setQueryData([type, "list"], (old: any) =>
+        old?.data
+          ? {
+              ...old,
+              data: old.data.map((item: any) =>
+                item._id === id ? { ...item, status: toStatus(active) } : item,
+              ),
+            }
+          : old,
+      );
+      return { previous };
     },
-    onSettled: () => setStatusUpdatingId(null),
+    onError: (_error, _variables, context: any) => {
+      if (context?.previous) {
+        queryClient.setQueryData([type, "list"], context.previous);
+      }
+    },
+    onSettled: async () => {
+      setStatusUpdatingId(null);
+      await queryClient.invalidateQueries({ queryKey: [type, "list"] });
+      // Dropdown options on the other pages read these lists too.
+      if (isCategoryPage) {
+        await queryClient.invalidateQueries({ queryKey: ["categories"] });
+      }
+      if (isSubCategoryPage) {
+        await queryClient.invalidateQueries({ queryKey: ["sub-categories"] });
+      }
+    },
   });
 
   const handleStatusChange = (record: any, active: boolean) => {
