@@ -25,6 +25,7 @@ import {
   WalletOutlined,
   NotificationOutlined,
   AlertOutlined,
+  BarChartOutlined,
   MoonOutlined,
   SunOutlined,
 } from "@ant-design/icons";
@@ -94,6 +95,11 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
       key: "/alerts",
       icon: <AlertOutlined />,
       label: <Link href="/alerts">Alerts</Link>,
+    },
+    {
+      key: "/ad-ids",
+      icon: <BarChartOutlined />,
+      label: <Link href="/ad-ids">Ad IDs</Link>,
     },
   ];
 
